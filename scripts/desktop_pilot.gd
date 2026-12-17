@@ -10,6 +10,12 @@ var fly := false
 var override_hands: Variant = null   # tests can drive the hands directly: [left, right] in head space
 var _phase := 0.0
 var _jump := 0.0
+var _grab_on := false                # E: the right hand reaches out and holds on
+var _punch := 0.0                    # time left of a swing with the left mouse button
+var _throw := 0.0                    # time left of a throw (R)
+var _throw_was := false
+const PUNCH_TIME := 0.30
+const THROW_TIME := 0.26
 
 
 func setup(p: Player) -> void:
@@ -26,6 +32,8 @@ func setup(p: Player) -> void:
 	_action("fly_toggle", [KEY_F])
 	_action("next_biome", [KEY_N])
 	_action("orbit_view", [KEY_O])
+	_action("grab_toggle", [KEY_E])
+	_action("throw_item", [KEY_R])
 	update(0.0)
 
 
@@ -40,6 +48,8 @@ static func _action(action: String, keys: Array) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and event.button_index == MOUSE_BUTTON_LEFT and _punch <= 0.0 and _throw <= 0.0:
+			_punch = PUNCH_TIME
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -49,6 +59,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("fly_toggle"):
 		fly = not fly
 		player.velocity = Vector3.ZERO
+	elif event.is_action_pressed("grab_toggle"):
+		_grab_on = not _grab_on
+	elif event.is_action_pressed("throw_item") and _throw <= 0.0 and _punch <= 0.0:
+		_throw = THROW_TIME
+		_grab_on = true
 
 
 func update(delta: float) -> void:
@@ -61,6 +76,11 @@ func update(delta: float) -> void:
 		_jump = 0.34
 	_jump = maxf(_jump - delta, 0.0)
 
+	_punch = maxf(_punch - delta, 0.0)
+	_throw = maxf(_throw - delta, 0.0)
+	if _throw <= 0.0 and _throw_was:
+		_grab_on = false                  # the throw is over: the hand is empty and open again
+	_throw_was = _throw > 0.0
 	var swim := player.in_water
 	if stick.length() > 0.1:
 		_phase = fposmod(_phase + delta * (0.95 if swim else 1.45), 1.0)
@@ -97,7 +117,11 @@ func update(delta: float) -> void:
 				reach = lerpf(-0.26, 0.62, smoothstep(0.05, 0.7, k))
 				height = -0.76 + 0.42 * smoothstep(0.0, 0.25, k) * (1.0 - smoothstep(0.55, 1.0, k))
 			hand = Vector3(x, height, -0.08) + dir * reach
-		if _jump > 0.0 and override_hands == null:
+		if side == 1 and override_hands == null and (_punch > 0.0 or _throw > 0.0 or _grab_on):
+			var acted := _action_hand()
+			hand = yaw_basis.inverse() * (player.camera.transform.basis * acted[0])
+			curl = acted[1]
+		elif _jump > 0.0 and override_hands == null:
 			var k := 1.0 - _jump / 0.34
 			hand = Vector3(x, lerpf(-0.6, -1.15, k / 0.45) if k < 0.45 else lerpf(-1.15, -0.45, (k - 0.45) / 0.55), -0.35)
 		if not swim and override_hands == null and stick.length() > 0.1:
@@ -107,9 +131,25 @@ func update(delta: float) -> void:
 			hand.y += clampf(player.planet.ground_height(there.normalized())
 					- player.planet.ground_height(head.normalized()), -0.3, 0.3)
 		var c := player.controllers[side]
+		if side == 1:
+			player.trigger[1] = 1.0 if _punch > 0.0 else 0.0
+			player.grip[1] = 1.0 if (_grab_on and not (_throw > 0.0 and _throw < THROW_TIME * 0.42)) else 0.0
 		var model_basis := Basis(Vector3.UP, PI)       # the gorilla model faces +Z, the player -Z
 		c.transform = Transform3D(yaw_basis * model_basis * player.hands[side].grip_fix.inverse(), yaw_basis * hand)
 		player.hands[side].set_curl(curl)
+
+
+## The right hand for a swing, a throw or reaching out, in head space (x right, y up, -z ahead of the view)
+## and its finger curl. Swings follow where the view points, so the crosshair is the target.
+func _action_hand() -> Array:
+	if _throw > 0.0:
+		var k := 1.0 - _throw / THROW_TIME
+		return [Vector3(0.2, -0.02, -0.28).lerp(Vector3(0.05, -0.1, -1.0), smoothstep(0.0, 0.8, k)), Vector3(1, 1, 1) if k < 0.58 else Vector3(0.1, 0.1, 0.0)]
+	if _punch > 0.0:
+		var k := 1.0 - _punch / PUNCH_TIME
+		var out := sin(clampf(k * 1.25, 0.0, 1.0) * PI * 0.5) if k < 0.55 else lerpf(1.0, 0.0, (k - 0.55) / 0.45)
+		return [Vector3(0.26, -0.3, -0.3).lerp(Vector3(0.02, -0.1, -1.02), out), Vector3(1, 1, 1)]
+	return [Vector3(0.1, -0.1, -0.86), Vector3(0.7, 0.8, 0.3)]
 
 
 ## Free flight for looking around: no gravity, no collision.
@@ -125,3 +165,4 @@ func fly_step(delta: float) -> void:
 	for side in 2:
 		player.hands[side].global_position = player.controllers[side].global_position
 		player.hands[side].global_basis = (player.controllers[side].global_basis * player.hands[side].grip_fix).orthonormalized()
+	player.update_arms()

@@ -9,7 +9,7 @@ uniform sampler2D litter : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D caustics : filter_linear_mipmap, repeat_enable;
 
 const float TILES = 0.34;   // texture repeats per metre
-const float SEA = 200.0;
+uniform float sea = 3200.0;   // the planet's radius, set from WorldGen.R
 
 varying vec3 wpos;
 varying vec3 base;
@@ -33,7 +33,7 @@ void vertex() {
 	w *= w;
 	tri = w / (w.x + w.y + w.z);
 	fog = haze(wpos, CAMERA_POSITION_WORLD);
-	depth = SEA - length(wpos);
+	depth = sea - length(wpos);
 }
 
 void fragment() {

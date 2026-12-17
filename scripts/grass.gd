@@ -4,7 +4,7 @@ extends Node3D
 ## near the player are planted on worker threads and freed again when left behind. Blades are
 ## opaque geometry and every patch is one draw call.
 
-const CELLS := 52          # patches along a cube face side
+const CELLS := 832         # patches along a cube face side (about six metres each)
 const RANGE := 16.0        # grass is drawn this far from the eyes (at the highest quality)
 const NEAR := 9.0          # beyond this a patch uses the simpler clump and thins out
 const SIDE := 13           # clumps along a patch side
@@ -56,6 +56,17 @@ func prime() -> void:
 		WorkerThreadPool.wait_for_group_task_completion(group)
 		for i in keys.size():
 			_add(keys[i], out[i])
+	_timer = 0.0
+
+
+## Grass around a dug spot is planted again (it skips the bare soil).
+func invalidate(point: Vector3, radius: float) -> void:
+	for key: Vector3i in _patches.keys():
+		var patch: Dictionary = _patches[key]
+		if (patch.centre as Vector3).distance_to(point) < radius + 8.0:
+			if patch.node != null:
+				patch.node.queue_free()
+			_patches.erase(key)
 	_timer = 0.0
 
 
@@ -174,7 +185,10 @@ func _plant(key: Vector3i) -> PackedFloat32Array:
 			var yaw := rng.randf() * TAU
 			var d := Planet.face_dir(key.x, a, b)
 			var ground := _surface(key.x, a, b, cache)
-			var h := ground.x
+			var dug: float = planet.dig_at(key.x, a, b)
+			if dug < -0.01 or dug > 0.05:
+				continue                 # bare soil where the ground was dug
+			var h := ground.x + dug
 			if h < 0.55 or ground.y < 0.8:
 				continue
 			var paint := gen.ground_paint(d, h, gen.climate(d, h), ground.y)

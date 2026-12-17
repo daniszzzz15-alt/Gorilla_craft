@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bda1i66cspobq"
-path="res://.godot/imported/hand_R.glb-5b00b6b304ed88f422785188a2feebcc.scn"
+uid="uid://b1w0te1l40ard"
+path="res://.godot/imported/arm_L.glb-602e31e2b747b5b815796201ff78be5d.scn"
 
 [deps]
 
-source_file="res://models/hand_R.glb"
-dest_files=["res://.godot/imported/hand_R.glb-5b00b6b304ed88f422785188a2feebcc.scn"]
+source_file="res://models/arm_L.glb"
+dest_files=["res://.godot/imported/arm_L.glb-602e31e2b747b5b815796201ff78be5d.scn"]
 
 [params]
 

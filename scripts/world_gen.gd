@@ -3,7 +3,7 @@ extends RefCounted
 ## The planet as pure maths: height, climate, biome and ground colour for any direction
 ## from the centre. Read-only after creation, so worker threads can share it.
 
-const R := 200.0
+const R := 3200.0
 
 enum Biome { OCEAN, REEF, BEACH, MEADOW, FOREST, JUNGLE, DESERT, TAIGA, SNOW, MOUNTAIN, PEAK }
 const NAMES: Array[String] = ["Океан", "Коралловый риф", "Пляж", "Луг", "Лес", "Джунгли", "Пустыня",
@@ -37,13 +37,13 @@ var _deep := Color8(58, 74, 72)
 
 func _init(s: int) -> void:
 	seed_value = s
-	_cont = _noise(s, 1.0 / 190.0, 4)
+	_cont = _noise(s, 1.0 / 800.0, 4)
 	_hill = _noise(s + 1, 1.0 / 46.0, 3)
-	_mmask = _noise(s + 2, 1.0 / 150.0, 2)
+	_mmask = _noise(s + 2, 1.0 / 330.0, 2)
 	_ridge = _noise(s + 3, 1.0 / 62.0, 3)
 	_detail = _noise(s + 4, 1.0 / 9.0, 2)
-	_temp = _noise(s + 5, 1.0 / 130.0, 2)
-	_moist = _noise(s + 6, 1.0 / 105.0, 3)
+	_temp = _noise(s + 5, 1.0 / 480.0, 2)
+	_moist = _noise(s + 6, 1.0 / 400.0, 3)
 	_patch = _noise(s + 7, 1.0 / 17.0, 3)
 
 

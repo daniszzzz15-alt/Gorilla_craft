@@ -13,6 +13,8 @@ var wildlife: Wildlife
 var sounds: Sounds
 var shadows: Shadows
 var grass: Grass
+var debris: Debris
+var works: Works
 var quality: Quality
 var _xr: XRInterface
 var _quality_latch := false
@@ -91,6 +93,13 @@ func _ready() -> void:
 	grass.setup(planet, player)
 	grass.set_shadow_map(shadows.texture())
 	grass.prime()
+	debris = Debris.new()
+	add_child(debris)
+	debris.setup(planet, player)
+	works = Works.new()
+	add_child(works)
+	works.setup(planet, player, debris, grass, sounds)
+	works.message.connect(_say)
 	quality = Quality.new()
 	add_child(quality)
 	if vr:
@@ -139,7 +148,9 @@ func _find_spawn() -> Array:
 	rng.seed = planet.gen.seed_value
 	var best: Array = [Vector3.UP, Vector3.FORWARD]
 	var best_score := -1.0
-	for i in 2500:
+	for i in 20000:
+		if best_score >= 1.0 and i > 3000:
+			break
 		var d := _random_dir(rng)
 		var h := planet.gen.height(d)
 		if h < 1.2 or h > 5.0:
@@ -258,7 +269,7 @@ func _make_labels(facing: Vector3) -> void:
 		_wrist = _label(0.0009, player.hands[0])
 		_wrist.position = Vector3(0, 0.16, 0)
 		_welcome = _label(0.0022, self)
-		_welcome.text = "GORILLA PLANET\n\nОтталкивайся руками от земли, деревьев и камней\nВ воде греби руками назад\nПравый стик — поворот\nY на левом контроллере — в следующий биом\nX — качество графики"
+		_welcome.text = "GORILLA PLANET\n\nОтталкивайся руками от земли, деревьев и камней\nВ воде греби руками назад\nГрип — взять камень или палку, отпустил — бросок\nТриггер (кулак) — бить, копать; камень в руке бьёт сильнее\nПравый стик — поворот\nY — следующий биом · X — качество графики"
 		var head := player.head_position()
 		_welcome.global_position = head + (facing - head.normalized() * facing.dot(head.normalized())).normalized() * 2.4
 	else:
@@ -273,8 +284,17 @@ func _make_labels(facing: Vector3) -> void:
 		_help = _hud.duplicate()
 		_help.position = Vector2(24, 636)
 		_help.add_theme_font_size_override("font_size", 20)
-		_help.text = "WASD — бег руками (в воде — гребки) · Пробел — прыжок · мышь/стрелки — обзор\nN — следующий биом · F — полёт · O — вид из космоса"
+		_help.text = "WASD — бег руками (в воде — гребки) · Пробел — прыжок · мышь/стрелки — обзор\nЛКМ — удар · E — взять/отпустить · R — бросок · N — биом · F — полёт · O — космос"
 		layer.add_child(_help)
+
+
+## A short note on the wrist (headset) or the top of the screen (PC).
+func _say(text: String) -> void:
+	_toast = 3.0
+	if _wrist != null:
+		_wrist.text = text
+	if _hud != null:
+		_hud.text = text
 
 
 func _on_hand_hit(side: int, strength: float) -> void:
@@ -288,7 +308,9 @@ func _vr_buttons() -> void:
 		var c := player.controllers[side]
 		var thumb := 1.0 if c.is_button_pressed(&"primary_touch") or c.is_button_pressed(&"ax_touch") \
 				or c.is_button_pressed(&"by_touch") else 0.0
-		player.hands[side].set_curl(Vector3(c.get_float(&"trigger"), c.get_float(&"grip"), thumb))
+		player.trigger[side] = c.get_float(&"trigger")
+		player.grip[side] = c.get_float(&"grip")
+		player.hands[side].set_curl(Vector3(player.trigger[side], player.grip[side], thumb))
 	var y := player.controllers[0].is_button_pressed(&"by_button")
 	if y and not _button_latch:
 		_next_biome()
@@ -318,11 +340,12 @@ func _toggle_orbit() -> void:
 	if _orbit == null:
 		_orbit = Camera3D.new()
 		_orbit.fov = 48.0
-		_orbit.far = 2000.0
+		_orbit.near = 100.0
+		_orbit.far = R * 9.0
 		add_child(_orbit)
 		var up := player.head_position().normalized()
 		var side := up.cross(Vector3.UP if absf(up.y) < 0.9 else Vector3.RIGHT).normalized()
-		_orbit.global_position = (up * 0.8 + side * 0.6).normalized() * 640.0
+		_orbit.global_position = (up * 0.8 + side * 0.6).normalized() * R * 3.0
 		_orbit.look_at(Vector3.ZERO, side)
 		_orbit.current = true
 		RenderingServer.global_shader_parameter_set(&"fog_range", Vector2(0.0, 0.0))
@@ -334,6 +357,7 @@ func _toggle_orbit() -> void:
 		player.camera.current = true
 		grass.visible = true
 		_set_fog(_underwater)
+		planet.hide_globe()
 
 
 ## The headset reports its real height a few frames after the start: put the eyes back on the spot.
@@ -393,8 +417,9 @@ func _process(delta: float) -> void:
 			_welcome.queue_free()
 			_welcome = null
 	if _hud != null:
-		_hud.text = "%s%s%s" % [WorldGen.NAMES[biome], "  · под водой" if under else ("  · плывёшь" if player.in_water else ""),
-				"  · полёт" if pilot.fly else ""]
+		if _toast <= 0.0:
+			_hud.text = "%s%s%s" % [WorldGen.NAMES[biome], "  · под водой" if under else ("  · плывёшь" if player.in_water else ""),
+				"  · полёт" if pilot != null and pilot.fly else ""]
 		_help.visible = _age < 12.0
 
 	if OS.is_debug_build():

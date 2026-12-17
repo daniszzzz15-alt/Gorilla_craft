@@ -5,13 +5,16 @@ extends XROrigin3D
 ## which is how you run and leap. In water, sweeping the hands back swims.
 
 signal hand_hit(side: int, strength: float)
+## A hand arrived at something solid: how fast it came in, and the prop it hit (null = the ground).
+signal hand_strike(side: int, pos: Vector3, normal: Vector3, speed: float, col: Variant)
 signal splashed
 
 const HAND_RADIUS := 0.075
-const HEAD_RADIUS := 0.17
-const BODY_RADIUS := 0.24
-const BODY_DROP := 0.48      # body sphere centre below the eyes, so the lowest point is 0.72 m down
-const ARM_REACH := 1.25
+const HEAD_RADIUS := 0.11
+const BODY_RADIUS := 0.16
+const BODY_DROP := 0.42      # body sphere centre below the eyes, so the lowest point is 0.58 m down
+const ARM_REACH := 1.08      # farthest a hand may be from its shoulder
+const SHOULDER := Vector3(0.19, -0.21, 0.07)   # from the eyes: right, up, back
 const UNSTICK := 1.0         # a planted hand lets go if the real hand strays this far
 const GRAVITY := 9.8
 const LEAP_GAIN := 1.15
@@ -30,7 +33,12 @@ var in_water := false
 var head_under := false
 var on_ground := false
 var vr := false
+var trigger: Array[float] = [0.0, 0.0]           # button values, set by the input code
+var grip: Array[float] = [0.0, 0.0]
+var hand_vel: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]    # how the real hands move through the world
 
+var _body_dir := Vector3.FORWARD                 # where the chest faces (follows the head, with a lag)
+var _prev_hand: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _history: Array[Vector3] = []
 var _prev_rel: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _turn_latch := false
@@ -79,9 +87,12 @@ func teleport(dir: Vector3, facing := Vector3.ZERO) -> void:
 	velocity = Vector3.ZERO
 	touching = [false, false]
 	_history.clear()
+	_body_dir = forward
 	for side in 2:
 		_prev_rel[side] = controllers[side].position
 		hand_world[side] = controllers[side].global_position
+		_prev_hand[side] = controllers[side].global_position
+		hand_vel[side] = Vector3.ZERO
 
 
 func turn(angle: float) -> void:
@@ -101,10 +112,26 @@ func _align() -> void:
 		velocity = q * velocity
 
 
-func _hand_target(side: int) -> Vector3:
+func shoulder(side: int) -> Vector3:
 	var head := camera.global_position
-	var off := controllers[side].global_position - head
-	return head + off.limit_length(ARM_REACH)
+	var up := head.normalized()
+	var right := _body_dir.cross(up).normalized()
+	return head + right * (SHOULDER.x if side == 1 else -SHOULDER.x) + up * SHOULDER.y - _body_dir * SHOULDER.z
+
+
+func _hand_target(side: int) -> Vector3:
+	var from := shoulder(side)
+	return from + (controllers[side].global_position - from).limit_length(ARM_REACH)
+
+
+## Bends both arms between the shoulders and the hands.
+func update_arms() -> void:
+	var head := camera.global_position
+	var up := head.normalized()
+	var right := _body_dir.cross(up).normalized()
+	for side in 2:
+		var out := right if side == 1 else -right
+		hands[side].update_arm(shoulder(side), -up + out * 0.8 - _body_dir * 0.3)
 
 
 func step(delta: float) -> void:
@@ -116,6 +143,15 @@ func step(delta: float) -> void:
 	_align()
 	var head := camera.global_position
 	var up := head.normalized()
+	var look := -camera.global_basis.z
+	look -= up * look.dot(up)
+	if look.length() > 0.25:
+		_body_dir = _body_dir.slerp(look.normalized(), 1.0 - exp(-7.0 * delta))
+	_body_dir = (_body_dir - up * _body_dir.dot(up)).normalized()
+	for side in 2:
+		var here := controllers[side].global_position
+		hand_vel[side] = hand_vel[side].lerp((here - _prev_hand[side]) / delta, 0.6)
+		_prev_hand[side] = here
 	var chest := head - up * 0.3
 	var was_in_water := in_water
 	in_water = chest.length() < WorldGen.R + 0.05
@@ -166,6 +202,9 @@ func step(delta: float) -> void:
 					touching[side] = true
 					var strength := clampf((hand_world[side] - want).length() / delta / 4.0, 0.15, 1.0)
 					hand_hit.emit(side, strength)
+					var v := hand_vel[side]
+					hand_strike.emit(side, rest, planet.hit_normal, maxf(-v.dot(planet.hit_normal), v.length() * 0.5),
+							planet.hit_col)
 				pull += anchor[side] - want
 				planted += 1
 		else:
@@ -203,6 +242,7 @@ func step(delta: float) -> void:
 			hand_world[side] = planet.push_out(_hand_target(side), HAND_RADIUS)
 		hands[side].global_transform = Transform3D(
 				(controllers[side].global_basis * hands[side].grip_fix).orthonormalized(), hand_world[side])
+	update_arms()
 
 	var r := camera.global_position.length()
 	if is_nan(r) or r < WorldGen.R - 40.0 or r > WorldGen.R + 150.0:
@@ -211,7 +251,7 @@ func step(delta: float) -> void:
 
 func _collide(offset: Vector3, radius: float) -> void:
 	var p := camera.global_position + offset
-	var q := planet.push_out(p, radius)
+	var q := planet.push_out(p, radius, true)
 	if not planet.hit:
 		return
 	global_position += q - p
