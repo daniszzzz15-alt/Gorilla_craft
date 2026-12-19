@@ -139,7 +139,7 @@ func step(delta: float) -> void:
 	if delta <= 0.0:
 		return
 	if vr:
-		_read_turn()
+		_read_turn(delta)
 	_align()
 	var head := camera.global_position
 	var up := head.normalized()
@@ -263,8 +263,12 @@ func _collide(offset: Vector3, radius: float) -> void:
 		on_ground = true
 
 
-func _read_turn() -> void:
+func _read_turn(delta: float) -> void:
 	var x := controllers[1].get_vector2(&"primary").x
+	if not Settings.snap_turn:
+		if absf(x) > 0.2:
+			turn(-signf(x) * (absf(x) - 0.2) / 0.8 * deg_to_rad(110.0) * delta)
+		return
 	if absf(x) > 0.7 and not _turn_latch:
 		_turn_latch = true
 		turn(-signf(x) * PI / 6.0)

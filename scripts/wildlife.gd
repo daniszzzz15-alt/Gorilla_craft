@@ -46,6 +46,7 @@ const TINTS := [Color(1.0, 0.52, 0.16), Color(0.32, 0.55, 1.0), Color(1.0, 0.86,
 ## Beyond size * NEAR_PER_SIZE metres (at least NEAR_MIN) a species is drawn with its lighter model.
 const NEAR_PER_SIZE := 6.0
 const NEAR_MIN := 3.5
+const CAPACITY := 1.8              # most animals per species, relative to its normal count
 
 
 class Group:
@@ -84,6 +85,7 @@ var _far_at: Array[float] = []
 var _prey: Array[Animal] = []
 var _predators: Array[Animal] = []
 var _spawn_timer := 0.0
+var density := 1.0                 # fewer or more animals (world option)
 var _frame := 0
 var _time := 0.0
 
@@ -103,12 +105,12 @@ func setup(p: Planet, pl: Player) -> void:
 		var size := maxf(box.size.x, maxf(box.size.y, box.size.z))
 		mat.set_shader_parameter("grain", clampf(8.0 / size, 3.0, 300.0))
 		mesh.surface_set_material(0, mat)
-		_nodes.append(_make_node(mesh, int(s.count)))
+		_nodes.append(_make_node(mesh, int(s.count * CAPACITY) + 1))
 		var far: MultiMeshInstance3D = null
 		if ResourceLoader.exists("res://models/%s_far.glb" % s.id):
 			var far_mesh := Planet.load_model(s.id + "_far")
 			far_mesh.surface_set_material(0, mat)
-			far = _make_node(far_mesh, int(s.count))
+			far = _make_node(far_mesh, int(s.count * CAPACITY) + 1)
 		_far_nodes.append(far)
 		_far_at.append(clampf(size * NEAR_PER_SIZE, NEAR_MIN, 40.0))
 		lists.append([] as Array[Animal])
@@ -127,6 +129,11 @@ func _make_node(mesh: Mesh, count: int) -> MultiMeshInstance3D:
 	node.custom_aabb = AABB(Vector3.ONE * -R * 1.5, Vector3.ONE * R * 3.0)  # culled by hand below
 	add_child(node)
 	return node
+
+
+## How many of this species there should be around the player.
+func _want(s: Dictionary) -> int:
+	return maxi(1, roundi(float(s.count) * density))
 
 
 func count() -> int:
@@ -207,7 +214,7 @@ func _spawn(initial: bool) -> void:
 	for i in SPECIES.size():
 		var s: Dictionary = SPECIES[i]
 		var list: Array = lists[i]
-		if list.size() >= int(s.count):
+		if list.size() >= _want(s):
 			continue
 		var lim := _limits(s)
 		var d := _random_near(center, lim.x * (0.5 if initial else 1.0), lim.y)
@@ -222,7 +229,7 @@ func _spawn(initial: bool) -> void:
 			group.alt = randf_range(maxf(h + 0.6, -5.0), -0.6)
 		elif s.domain == "air":
 			group.alt = maxf(h, 0.0) + randf_range(6.0, 16.0)
-		for k in mini(int(s.group), int(s.count) - list.size()):
+		for k in mini(int(s.group), _want(s) - list.size()):
 			var a := Animal.new()
 			a.group = group
 			group.members += 1
@@ -554,11 +561,11 @@ func update(delta: float) -> void:
 		var mm := _nodes[i].multimesh
 		mm.visible_instance_count = shown
 		if shown > 0:
-			buffer.resize(int(s.count) * 20)
+			buffer.resize((int(s.count * CAPACITY) + 1) * 20)
 			mm.buffer = buffer
 		if far_node != null:
 			var far_mm := far_node.multimesh
 			far_mm.visible_instance_count = far_shown
 			if far_shown > 0:
-				far_buffer.resize(int(s.count) * 20)
+				far_buffer.resize((int(s.count * CAPACITY) + 1) * 20)
 				far_mm.buffer = far_buffer

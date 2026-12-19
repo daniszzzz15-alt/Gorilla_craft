@@ -77,6 +77,25 @@ func setup(p_planet: Planet, p_player: Player) -> void:
 		_pools[model] = {"mm": mm, "free": [], "top": 0}
 
 
+## The loose things that stay (not the short-lived chips and clods), for the save file.
+func export_state() -> Array:
+	var out: Array = []
+	for b: Body in bodies:
+		if b.life >= 0.0 or b.held >= 0:
+			continue
+		var size := b.scale
+		if b.kind == "log":
+			size = Vector3(b.scale.x * 0.25, b.scale.y, b.scale.x * 0.25)
+		out.append([b.model, b.pos, b.q, size])
+	return out
+
+
+func import_state(list: Array) -> void:
+	for e: Array in list:
+		if _pools.has(e[0]):
+			spawn(e[0], e[1], Vector3.ZERO, e[3], Vector3.ZERO, -1.0, e[2], false)
+
+
 static func kind_of(model: String) -> String:
 	if model.begins_with("pebble"):
 		return "pebble"

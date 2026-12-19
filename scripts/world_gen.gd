@@ -10,6 +10,7 @@ const NAMES: Array[String] = ["Океан", "Коралловый риф", "Пл
 		"Тайга", "Снега", "Горы", "Снежные вершины"]
 
 var seed_value: int
+var land_bias := 0.0                 # more sea (negative) or more land (positive)
 var _cont: FastNoiseLite
 var _hill: FastNoiseLite
 var _mmask: FastNoiseLite
@@ -35,8 +36,10 @@ var _bed := Color8(150, 139, 107)
 var _deep := Color8(58, 74, 72)
 
 
-func _init(s: int) -> void:
+## `land`: 0 many islands, 1 normal, 2 large continents.
+func _init(s: int, land := 1) -> void:
 	seed_value = s
+	land_bias = [-0.26, 0.0, 0.3][clampi(land, 0, 2)]
 	_cont = _noise(s, 1.0 / 800.0, 4)
 	_hill = _noise(s + 1, 1.0 / 46.0, 3)
 	_mmask = _noise(s + 2, 1.0 / 330.0, 2)
@@ -60,7 +63,7 @@ static func _noise(s: int, freq: float, octaves: int) -> FastNoiseLite:
 ## Metres above (positive) or below (negative) sea level.
 func height(d: Vector3) -> float:
 	var p := d * R
-	var c: float = _cont.get_noise_3dv(p) * 1.6 + 0.05
+	var c: float = _cont.get_noise_3dv(p) * 1.6 + 0.05 + land_bias
 	var h: float
 	if c < 0.0:
 		h = -13.0 * smoothstep(0.02, 0.5, -c) - 2.0 * smoothstep(0.0, 0.08, -c)

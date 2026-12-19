@@ -176,8 +176,8 @@ var _dirty := {}                    # ids of chunks whose mesh must be rebuilt a
 var _globe: Node3D
 
 
-func setup(world_seed: int) -> void:
-	gen = WorldGen.new(world_seed)
+func setup(world_seed: int, land := 1) -> void:
+	gen = WorldGen.new(world_seed, land)
 	_terrain_mat = _material("terrain")
 	_terrain_mat.set_shader_parameter("sea", R)
 	_veg_mat = _material("veg")
@@ -1251,6 +1251,44 @@ func _apply_props(c: Chunk, data: Dictionary) -> void:
 
 
 ## Totals for the on-screen / log statistics.
+## Everything the player changed in the world, for the save file (plain numbers, so it is small).
+func export_state() -> Dictionary:
+	_dug_lock.lock()
+	var dug := {}
+	for key: int in _dug:
+		if absf(float(_dug[key])) >= 0.002:
+			dug[key] = snappedf(float(_dug[key]), 0.001)
+	_dug_lock.unlock()
+	var removed := {}
+	for id: int in removed_by_chunk:
+		removed[id] = (removed_by_chunk[id] as Array).duplicate()
+	return {"dug": dug, "removed": removed, "damage": damage.duplicate()}
+
+
+## Loads what export_state() wrote. Call before the first chunks are built.
+func import_state(state: Dictionary) -> void:
+	_dug_lock.lock()
+	_dug = (state.get("dug", {}) as Dictionary).duplicate()
+	_dug_lock.unlock()
+	_dug_chunks.clear()
+	for key: int in _dug:
+		var ia := key % DN
+		var ib := (key / DN) % DN
+		var face := key / (DN * DN)
+		var cis := {}
+		var cjs := {}
+		for off in [-1, 0, 1]:
+			cis[clampi(clampi(ia + off, 0, DN - 1) / DIG_NODES, 0, CHUNKS - 1)] = true
+			cjs[clampi(clampi(ib + off, 0, DN - 1) / DIG_NODES, 0, CHUNKS - 1)] = true
+		for cj: int in cjs:
+			for ci: int in cis:
+				_dug_chunks[(face * CHUNKS + cj) * CHUNKS + ci] = true
+	removed_by_chunk = {}
+	for id: int in (state.get("removed", {}) as Dictionary):
+		removed_by_chunk[id] = ((state.removed as Dictionary)[id] as Array).duplicate()
+	damage = (state.get("damage", {}) as Dictionary).duplicate()
+
+
 func stats() -> String:
 	var seen := 0
 	for c: Chunk in chunks.values():

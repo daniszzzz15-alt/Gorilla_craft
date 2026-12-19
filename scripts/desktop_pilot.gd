@@ -51,11 +51,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and event.button_index == MOUSE_BUTTON_LEFT and _punch <= 0.0 and _throw <= 0.0:
 			_punch = PUNCH_TIME
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event.is_action_pressed("ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x * 0.0025
-		pitch = clampf(pitch - event.relative.y * 0.0025, -1.45, 1.45)
+		yaw -= event.relative.x * 0.0025 * Settings.mouse
+		pitch = clampf(pitch - event.relative.y * 0.0025 * Settings.mouse, -1.45, 1.45)
 	elif event.is_action_pressed("fly_toggle"):
 		fly = not fly
 		player.velocity = Vector3.ZERO
